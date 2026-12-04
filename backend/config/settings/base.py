@@ -171,19 +171,19 @@ UNFOLD = {
     'SHOW_VIEW_ON_SITE': False,
     'DASHBOARD_CALLBACK': 'core.dashboard.dashboard_callback',
     'COLORS': {
-        # Matches the frontend brand blue
+        # Matches the frontend "Samarqand" turquoise
         'primary': {
-            '50': '#eef5ff',
-            '100': '#d9e8ff',
-            '200': '#bcd7ff',
-            '300': '#8ebdff',
-            '400': '#5a98ff',
-            '500': '#2f74f5',
-            '600': '#1b56db',
-            '700': '#1744b1',
-            '800': '#193c8c',
-            '900': '#19366f',
-            '950': '#111f45',
+            '50': '#edfafa',
+            '100': '#d2f2f3',
+            '200': '#a8e4e7',
+            '300': '#6fcfd5',
+            '400': '#33b5bf',
+            '500': '#0e9aa7',
+            '600': '#0b7f8c',
+            '700': '#0d6670',
+            '800': '#10525b',
+            '900': '#12444c',
+            '950': '#0b2a30',
         },
     },
     'SIDEBAR': {

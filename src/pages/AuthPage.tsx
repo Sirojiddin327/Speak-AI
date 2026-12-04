@@ -69,9 +69,9 @@ export function AuthPage({ mode, onModeChange, onSuccess, onBack, onDemo }: Auth
   return (
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_1.1fr]">
       {/* ---------- Brand panel ---------- */}
-      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-[#2f74f5] via-[#1b56db] to-[#0b1f52] p-12 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
+      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-[#0e9aa7] via-[#0b6f7c] to-[#13294b] p-12 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
         <div className="pointer-events-none absolute -left-24 top-1/3 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 right-0 h-80 w-80 rounded-full bg-[#34d399]/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 right-0 h-80 w-80 rounded-full bg-[#e0a526]/25 blur-3xl" />
         <div
           className="pointer-events-none absolute inset-0 opacity-20"
           style={{
@@ -91,7 +91,7 @@ export function AuthPage({ mode, onModeChange, onSuccess, onBack, onDemo }: Auth
           <ul className="mt-8 space-y-3">
             {PERKS.map((p) => (
               <li key={p} className="flex items-center gap-3 text-white/90">
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#6ee7b7]" /> {p}
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#f1c95f]" /> {p}
               </li>
             ))}
           </ul>
@@ -100,7 +100,7 @@ export function AuthPage({ mode, onModeChange, onSuccess, onBack, onDemo }: Auth
             <p className="text-xs font-bold uppercase tracking-wide text-white/60">Feedback example</p>
             <p className="mt-2 text-sm text-white/90">“I like play football with my friends.”</p>
             <p className="mt-2 text-sm">
-              <span className="text-white/60 line-through">like play</span> → <span className="font-semibold text-[#6ee7b7]">like playing</span>
+              <span className="text-white/60 line-through">like play</span> → <span className="font-semibold text-[#f1c95f]">like playing</span>
               <span className="text-white/70"> — use -ing after “like”.</span>
             </p>
           </div>

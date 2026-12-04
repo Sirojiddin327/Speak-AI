@@ -158,7 +158,7 @@ export function LandingPage({ onSignIn, onSignUp, onDemo, onOpenApp }: LandingPa
               Speak English
               <br />
               with{' '}
-              <span className="bg-gradient-to-r from-brand-500 via-brand-600 to-emerald-500 bg-clip-text text-transparent">confidence.</span>
+              <span className="bg-gradient-to-r from-brand-500 via-brand-600 to-amber-500 bg-clip-text text-transparent">confidence.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-navy-500">
               Your personal AI tutor for speaking, pronunciation and writing — with instant, CEFR-aligned feedback. Built for students in Uzbekistan.
@@ -273,9 +273,9 @@ export function LandingPage({ onSignIn, onSignUp, onDemo, onOpenApp }: LandingPa
 
       {/* ---------- CTA ---------- */}
       <section className="px-4 pb-24 sm:px-6 lg:px-8">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-gradient-to-br from-[#2f74f5] via-[#1b56db] to-[#0e2a6b] px-6 py-16 text-center sm:px-12">
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e9aa7] via-[#0b6f7c] to-[#13294b] px-6 py-16 text-center sm:px-12">
           <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -right-10 h-72 w-72 rounded-full bg-[#34d399]/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -right-10 h-72 w-72 rounded-full bg-[#e0a526]/25 blur-3xl" />
           <h2 className="relative text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Your next conversation starts now.</h2>
           <p className="relative mx-auto mt-4 max-w-xl text-base text-white/80">
             Practice English with an AI tutor that never runs out of patience — at any hour, at your level.
@@ -283,7 +283,7 @@ export function LandingPage({ onSignIn, onSignUp, onDemo, onOpenApp }: LandingPa
           <div className="relative mt-8 flex flex-col justify-center gap-3 sm:flex-row">
             <button
               onClick={signedIn ? onOpenApp : onSignUp}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-base font-semibold text-[#1744b1] transition hover:bg-[#eef5ff] active:scale-[0.98]"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-base font-semibold text-[#0d6670] transition hover:bg-[#edfafa] active:scale-[0.98]"
             >
               {signedIn ? 'Open dashboard' : 'Create free account'} <ArrowRight className="h-4 w-4" />
             </button>
@@ -365,7 +365,7 @@ const WAVE_DELAYS = [0.2, 0.5, 0.35, 0.8, 0.45, 0.9, 0.3, 0.6, 0.4, 0.7, 0.25, 0
 function HeroPreview() {
   return (
     <div className="relative mx-auto w-full max-w-md animate-slide-up lg:max-w-none" style={{ animationDelay: '120ms' }}>
-      <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-br from-brand-400/25 via-transparent to-emerald-400/20 blur-2xl" />
+      <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-br from-brand-400/25 via-transparent to-amber-400/20 blur-2xl" />
 
       <div className="rounded-3xl border border-navy-100 bg-surface p-5 shadow-card">
         <div className="flex items-center justify-between border-b border-navy-100 pb-4">
@@ -383,7 +383,7 @@ function HeroPreview() {
 
         <div className="space-y-3 py-4 text-sm">
           <div className="max-w-[85%] rounded-2xl rounded-tl-md bg-navy-50 px-4 py-2.5 text-navy-800">What do you like doing at the weekend?</div>
-          <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-[#1b56db] px-4 py-2.5 text-white">
+          <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-brand-600 px-4 py-2.5 text-white">
             <div className="mb-1.5 flex h-4 items-center gap-0.5" aria-hidden>
               {WAVE_DELAYS.map((d, i) => (
                 <span key={i} className="h-full w-0.5 animate-wave rounded-full bg-white/70" style={{ animationDelay: `${d}s` }} />

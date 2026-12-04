@@ -54,9 +54,9 @@ export function ProgressPage() {
             <Badge tone="neutral">Demo data</Badge>
           </div>
           <div className="mt-5">
-            <LineChart data={DEMO_PROGRESS.speakingTrend} labels={weeks} max={100} color="#1b56db" label="Speaking" />
+            <LineChart data={DEMO_PROGRESS.speakingTrend} labels={weeks} max={100} color="#0e9aa7" label="Speaking" />
             <div className="mt-4">
-              <LineChart data={DEMO_PROGRESS.writingTrend} labels={weeks} max={100} color="#10b981" label="Writing" />
+              <LineChart data={DEMO_PROGRESS.writingTrend} labels={weeks} max={100} color="#e0a526" label="Writing" />
             </div>
           </div>
         </Card>
