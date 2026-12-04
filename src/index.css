@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,6 +6,114 @@
 
 :root {
   color-scheme: light;
+  --navy-50: 244 246 250;
+  --navy-100: 230 233 241;
+  --navy-200: 211 216 229;
+  --navy-300: 180 187 207;
+  --navy-400: 134 142 169;
+  --navy-500: 90 98 126;
+  --navy-600: 58 65 94;
+  --navy-700: 36 42 68;
+  --navy-800: 21 26 48;
+  --navy-900: 10 13 27;
+  --brand-50: 238 245 255;
+  --brand-100: 217 232 255;
+  --brand-200: 188 215 255;
+  --brand-300: 142 189 255;
+  --brand-400: 90 152 255;
+  --brand-500: 47 116 245;
+  --brand-600: 27 86 219;
+  --brand-700: 23 68 177;
+  --brand-800: 25 60 140;
+  --brand-900: 25 54 111;
+  --emerald-50: 236 253 245;
+  --emerald-100: 209 250 229;
+  --emerald-200: 167 243 208;
+  --emerald-300: 110 231 183;
+  --emerald-400: 52 211 153;
+  --emerald-500: 16 185 129;
+  --emerald-600: 5 150 105;
+  --emerald-700: 4 120 87;
+  --emerald-800: 6 95 70;
+  --emerald-900: 6 78 59;
+  --amber-50: 255 251 235;
+  --amber-100: 254 243 199;
+  --amber-200: 253 230 138;
+  --amber-300: 252 211 77;
+  --amber-400: 251 191 36;
+  --amber-500: 245 158 11;
+  --amber-600: 217 119 6;
+  --amber-700: 180 83 9;
+  --amber-800: 146 64 14;
+  --amber-900: 120 53 15;
+  --rose-50: 255 241 242;
+  --rose-100: 255 228 230;
+  --rose-200: 254 205 211;
+  --rose-300: 253 164 175;
+  --rose-400: 251 113 133;
+  --rose-500: 244 63 94;
+  --rose-600: 225 29 72;
+  --rose-700: 190 18 60;
+  --rose-800: 159 18 57;
+  --rose-900: 136 19 55;
+  --surface: 255 255 255;
+  --canvas: 255 255 255;
+}
+
+.dark {
+  color-scheme: dark;
+  --navy-50: 20 26 45;
+  --navy-100: 34 42 66;
+  --navy-200: 46 54 83;
+  --navy-300: 69 77 108;
+  --navy-400: 124 132 161;
+  --navy-500: 162 169 193;
+  --navy-600: 194 199 216;
+  --navy-700: 217 220 232;
+  --navy-800: 236 238 245;
+  --navy-900: 247 248 252;
+  --brand-50: 18 29 57;
+  --brand-100: 24 39 77;
+  --brand-200: 33 53 103;
+  --brand-300: 47 76 145;
+  --brand-400: 79 130 240;
+  --brand-500: 91 142 255;
+  --brand-600: 63 120 245;
+  --brand-700: 143 180 255;
+  --brand-800: 181 206 255;
+  --brand-900: 214 228 255;
+  --emerald-50: 12 38 31;
+  --emerald-100: 16 53 42;
+  --emerald-200: 22 74 59;
+  --emerald-300: 31 107 83;
+  --emerald-400: 47 165 127;
+  --emerald-500: 52 211 153;
+  --emerald-600: 63 220 162;
+  --emerald-700: 110 231 183;
+  --emerald-800: 167 243 208;
+  --emerald-900: 209 250 229;
+  --amber-50: 41 31 13;
+  --amber-100: 56 42 16;
+  --amber-200: 75 56 19;
+  --amber-300: 122 90 23;
+  --amber-400: 217 155 28;
+  --amber-500: 251 191 36;
+  --amber-600: 251 191 36;
+  --amber-700: 252 211 77;
+  --amber-800: 253 230 138;
+  --amber-900: 254 243 199;
+  --rose-50: 43 17 24;
+  --rose-100: 58 21 32;
+  --rose-200: 83 27 43;
+  --rose-300: 138 42 66;
+  --rose-400: 226 86 111;
+  --rose-500: 251 113 133;
+  --rose-600: 251 113 133;
+  --rose-700: 253 164 175;
+  --rose-800: 254 205 211;
+  --rose-900: 255 228 230;
+  --surface: 16 21 42;
+  --canvas: 10 14 28;
 }
 
 html,
@@ -17,14 +125,14 @@ body,
 body {
   margin: 0;
   font-family: 'Inter', system-ui, sans-serif;
-  background: #ffffff;
-  color: #171c30;
+  background: rgb(var(--canvas));
+  color: rgb(var(--navy-700));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 * {
-  border-color: #e7eaf1;
+  border-color: rgb(var(--navy-100));
 }
 
 ::-webkit-scrollbar {
@@ -32,29 +140,35 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d4d8e6;
+  background: rgb(var(--navy-200));
   border-radius: 999px;
-  border: 2px solid #ffffff;
+  border: 2px solid rgb(var(--canvas));
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #b9bfd2;
+  background: rgb(var(--navy-300));
+}
+
+/* Smooth colour change when switching theme, without animating layout */
+.theme-transition,
+.theme-transition * {
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease !important;
 }
 
 @layer components {
   .card {
-    @apply bg-white border border-navy-100 rounded-2xl shadow-soft;
+    @apply bg-surface border border-navy-100 rounded-2xl shadow-soft;
   }
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-navy-100 bg-white px-5 py-2.5 text-sm font-semibold text-navy-700 transition hover:bg-navy-50 active:scale-[0.98];
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-navy-100 bg-surface px-5 py-2.5 text-sm font-semibold text-navy-700 transition hover:bg-navy-50 active:scale-[0.98];
   }
   .btn-soft {
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-100 active:scale-[0.98];
   }
   .input {
-    @apply w-full rounded-xl border border-navy-100 bg-white px-4 py-2.5 text-sm text-navy-800 placeholder:text-navy-500/60 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
+    @apply w-full rounded-xl border border-navy-100 bg-surface px-4 py-2.5 text-sm text-navy-800 placeholder:text-navy-500/60 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
   }
   .badge {
     @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold;

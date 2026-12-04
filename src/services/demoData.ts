@@ -1,4 +1,4 @@
-import type { ActivityItem, CefrQuestion, CefrResult, CefrLevel, DemoUser } from '@/types';
+import type { ActivityItem, CefrQuestion, CefrResult, CefrLevel, AppUser } from '@/types';
 
 export const CEFR_QUESTIONS: CefrQuestion[] = [
   {
@@ -116,10 +116,12 @@ export function calculateCefrResult(answers: (number | null)[]): CefrResult {
   return { score, total: CEFR_QUESTIONS.length, estimatedLevel, perLevel };
 }
 
-export const DEMO_USER: DemoUser = {
+export const DEMO_USER: AppUser = {
   name: 'Demo Student',
+  username: 'demo',
   email: 'demo@speakuz.ai',
   isDemo: true,
+  isStaff: false,
   cefrLevel: 'B1',
   joinedAt: '2025-09-12',
   dailyGoalMinutes: 20,

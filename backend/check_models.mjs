@@ -1,6 +1,14 @@
+import 'dotenv/config';
 import { GoogleGenAI } from '@google/genai';
+
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-ai.models.list({}).then(models => {
+
+try {
   console.log('Available models:');
-  models.forEach(m => console.log(' -', m.name));
-}).catch(err => console.error('Error:', err.message));
+  // models.list() returns an async pager, not an array
+  for await (const model of await ai.models.list()) {
+    console.log(' -', model.name);
+  }
+} catch (err) {
+  console.error('Error:', err.message);
+}

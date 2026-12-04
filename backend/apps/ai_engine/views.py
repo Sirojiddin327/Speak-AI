@@ -1,128 +1,86 @@
-"""AI Engine Views - Gemini AI endpoints."""
+"""AI Engine Views - Gemini AI endpoints (same contract as the Node.js server)."""
 
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
 from rest_framework import status
-from django.conf import settings
-from .services import GeminiService
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from .services import CEFR_LEVELS, MAX_ESSAY, MAX_USER_TEXT, AIServiceError, GeminiService
 
 gemini_service = GeminiService()
 
 
+def _error(message, code):
+    return Response({'error': message}, status=code)
+
+
+def ai_failure(exc: AIServiceError):
+    """503 when Gemini is overloaded (client may retry), 502 otherwise."""
+    if exc.busy:
+        return Response(
+            {'error': 'AI model is busy, please try again', 'isDemo': True},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    return Response({'error': 'AI request failed', 'isDemo': True}, status=status.HTTP_502_BAD_GATEWAY)
+
+
+def parse_speaking_request(data):
+    """Return (args, None) or (None, error Response)."""
+    user_text = data.get('userText')
+    topic = data.get('topic')
+    level = data.get('level')
+    if not isinstance(user_text, str) or not user_text.strip() or not isinstance(topic, str) or not topic.strip():
+        return None, _error('Missing required fields: userText, topic, level', status.HTTP_400_BAD_REQUEST)
+    if level not in CEFR_LEVELS:
+        return None, _error(f"level must be one of {', '.join(CEFR_LEVELS)}", status.HTTP_400_BAD_REQUEST)
+    if len(user_text) > MAX_USER_TEXT:
+        return None, _error(
+            f'userText must be at most {MAX_USER_TEXT} characters', status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+        )
+    return (user_text, topic, level, data.get('history', [])), None
+
+
+def parse_writing_request(data):
+    """Return (essay, None) or (None, error Response)."""
+    essay = data.get('essay')
+    if not isinstance(essay, str) or not essay.strip():
+        return None, _error('Missing required field: essay', status.HTTP_400_BAD_REQUEST)
+    if len(essay) > MAX_ESSAY:
+        return None, _error(f'essay must be at most {MAX_ESSAY} characters', status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+    return essay, None
+
+
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def health_check(request):
     """Check AI service health and Gemini configuration."""
-    configured = gemini_service.is_configured()
     return Response({
         'status': 'ok',
-        'geminiConfigured': configured,
-        'provider': 'gemini' if configured else None,
+        'geminiConfigured': gemini_service.is_configured(),
     })
 
 
 @api_view(['POST'])
+@permission_classes([AllowAny])
 def speaking(request):
-    """Speaking tutor endpoint.
-    
-    Expected request body:
-    {
-        "userText": "string",
-        "topic": "string",
-        "level": "A1|A2|B1|B2|C1|C2",
-        "history": []  // array of {role, content} objects
-    }
-    
-    Returns:
-    {
-        "reply": "string",
-        "feedback": {
-            "grammar": "string",
-            "vocabulary": "string",
-            "fluency": "string",
-            "scoreOutOf100": number
-        },
-        "isDemo": boolean
-    }
-    """
-    user_text = request.data.get('userText', '')
-    topic = request.data.get('topic', 'daily')
-    level = request.data.get('level', 'B1')
-    history = request.data.get('history', [])
-    
-    result = gemini_service.generate_speaking_response(user_text, topic, level, history)
-    
-    return Response({
-        'reply': result['reply'],
-        'feedback': result['feedback'],
-        'isDemo': result['isDemo'],
-    })
+    """Speaking tutor endpoint: {userText, topic, level, history} -> {reply, feedback, isDemo}."""
+    args, error = parse_speaking_request(request.data)
+    if error:
+        return error
+    try:
+        return Response(gemini_service.generate_speaking_response(*args))
+    except AIServiceError as exc:
+        return ai_failure(exc)
 
 
 @api_view(['POST'])
+@permission_classes([AllowAny])
 def writing(request):
-    """Writing evaluation endpoint.
-    
-    Expected request body:
-    {
-        "essay": "string"
-    }
-    
-    Returns:
-    {
-        "feedback": {
-            "grammar": {"score": int, "notes": [string]},
-            "vocabulary": {"score": int, "notes": [string]},
-            "coherence": {"score": int, "notes": [string]},
-            "cefrLevel": "A1|A2|B1|B2|C1|C2",
-            "suggestions": [string],
-            "overallScore": int
-        },
-        "isDemo": boolean
-    }
-    """
-    essay = request.data.get('essay', '')
-    
-    result = gemini_service.generate_writing_feedback(essay)
-    
-    return Response({
-        'feedback': result['feedback'],
-        'isDemo': result['isDemo'],
-    })
-
-
-@api_view(['POST'])
-def cefr(request):
-    """CEFR practice feedback endpoint.
-    
-    Expected request body:
-    {
-        "answers": [int|null, ...]  // array of selected option indices or null
-    }
-    
-    Returns:
-    {
-        "estimatedLevel": "A1|A2|B1|B2|C1|C2",
-        "score": int,  // number of correct answers
-        "total": int,  // total number of questions
-        "perLevel": {
-            "A1": {"correct": int, "total": int},
-            "A2": {"correct": int, "total": int},
-            "B1": {"correct": int, "total": int},
-            "B2": {"correct": int, "total": int},
-            "C1": {"correct": int, "total": int},
-            "C2": {"correct": int, "total": int}
-        },
-        "isDemo": boolean
-    }
-    """
-    answers = request.data.get('answers', [])
-    
-    result = gemini_service.generate_cefr_feedback(answers)
-    
-    return Response({
-        'estimatedLevel': result['estimatedLevel'],
-        'score': result['score'],
-        'total': result['total'],
-        'perLevel': result['perLevel'],
-        'isDemo': result['isDemo'],
-    })
+    """Writing evaluation endpoint: {essay} -> {feedback, isDemo}."""
+    essay, error = parse_writing_request(request.data)
+    if error:
+        return error
+    try:
+        return Response(gemini_service.generate_writing_feedback(essay))
+    except AIServiceError as exc:
+        return ai_failure(exc)

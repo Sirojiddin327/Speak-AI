@@ -39,7 +39,7 @@ export function DemoBanner() {
       <div>
         <p className="font-semibold">Demo mode</p>
         <p className="mt-0.5 text-amber-700">
-          No AI API key is configured. Responses shown are transparent fallback examples generated from simple rules — they are <span className="font-semibold">not real AI analysis</span>. Add <code className="rounded bg-amber-100 px-1">VITE_AI_API_URL</code> and <code className="rounded bg-amber-100 px-1">VITE_AI_API_KEY</code> to enable live AI.
+          The AI backend is not reachable or has no API key. Responses shown are transparent fallback examples generated from simple rules — they are <span className="font-semibold">not real AI analysis</span>. Start the backend with <code className="rounded bg-amber-100 px-1">GEMINI_API_KEY</code> set to enable live AI.
         </p>
       </div>
     </div>
@@ -73,7 +73,7 @@ export function StatCard({ label, value, icon: Icon, accent = 'brand' }: { label
       <div className="flex items-center justify-between">
         <span className="text-sm text-navy-500">{label}</span>
         <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${accents[accent]}`}>
-          <Icon className="h-4.5 w-4.5" />
+          <Icon className="h-[18px] w-[18px]" />
         </div>
       </div>
       <p className="mt-3 text-2xl font-bold text-navy-800">{value}</p>

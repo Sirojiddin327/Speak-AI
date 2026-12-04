@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { PenLine, CheckCircle2, Lightbulb, RotateCcw } from 'lucide-react';
 import { PageHeader, Card, DemoBanner, Button, Spinner, Badge, ProgressBar, EmptyState } from '@/components/ui';
-import { getWritingFeedback, isDemoMode } from '@/services/aiService';
+import { getWritingFeedback } from '@/services/aiService';
+import { useAIStatus } from '@/hooks/useAIStatus';
 import type { WritingFeedback } from '@/types';
 
 const PROMPTS = [
@@ -11,6 +12,7 @@ const PROMPTS = [
 ];
 
 export function WritingPage() {
+  const aiStatus = useAIStatus();
   const [text, setText] = useState('');
   const [feedback, setFeedback] = useState<WritingFeedback | null>(null);
   const [loading, setLoading] = useState(false);
@@ -48,7 +50,7 @@ export function WritingPage() {
   return (
     <div>
       <PageHeader title="Writing Checker" subtitle="Submit your writing for grammar, vocabulary, and coherence feedback." icon={PenLine} />
-      {isDemoMode && <DemoBanner />}
+      {aiStatus && !aiStatus.configured && <DemoBanner />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <div className="lg:col-span-3 space-y-5">

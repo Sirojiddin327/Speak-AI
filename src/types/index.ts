@@ -2,7 +2,7 @@ export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 
 export type PageKey =
   | 'landing'
-  | 'demo'
+  | 'auth'
   | 'dashboard'
   | 'speaking'
   | 'pronunciation'
@@ -88,14 +88,33 @@ export interface ActivityItem {
   date: string;
 }
 
-export interface DemoUser {
+export interface AppUser {
   name: string;
+  username: string;
   email: string;
   isDemo: boolean;
+  isStaff: boolean;
   cefrLevel: CefrLevel;
   joinedAt: string;
   dailyGoalMinutes: number;
   todayMinutes: number;
+}
+
+export interface UserStats {
+  speakingSessions: number;
+  writingSubmissions: number;
+  avgSpeakingScore: number | null;
+  avgWritingScore: number | null;
+  activeToday: number;
+  weekly: { day: string; count: number }[];
+  recent: { id: string; type: 'speaking' | 'writing'; title: string; detail: string; score: number; date: string }[];
+}
+
+export interface PlatformStats {
+  learners: number;
+  speakingSessions: number;
+  writingEvaluations: number;
+  aiConfigured: boolean;
 }
 
 export interface AICapabilityStatus {

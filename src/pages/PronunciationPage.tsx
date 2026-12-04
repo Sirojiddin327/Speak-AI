@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Mic, MicOff, CheckCircle2, AlertCircle, XCircle, RefreshCw, Lightbulb } from 'lucide-react';
-import { PageHeader, Card, DemoBanner, Button, Spinner, Badge, EmptyState } from '@/components/ui';
+import { PageHeader, Card, Button, Spinner, Badge, EmptyState } from '@/components/ui';
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
-import { getPronunciationAnalysis, isDemoMode } from '@/services/aiService';
+import { getPronunciationAnalysis } from '@/services/aiService';
 import type { PronunciationResult } from '@/types';
 
 const PHRASES = [
@@ -52,7 +52,6 @@ export function PronunciationPage() {
   return (
     <div>
       <PageHeader title="Pronunciation Lab" subtitle="Read a phrase aloud and get word-level feedback." icon={Mic} />
-      {isDemoMode && <DemoBanner />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-5">

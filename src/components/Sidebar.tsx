@@ -1,6 +1,8 @@
-import { BarChart3, BookOpen, GraduationCap, Home, Mic, Settings as SettingsIcon, Sparkles, PenLine, LogOut } from 'lucide-react';
+import { BarChart3, ExternalLink, GraduationCap, Home, LogOut, Mic, PenLine, Settings as SettingsIcon, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { PageKey } from '@/types';
-import { useDemo } from '@/context/DemoContext';
+import { useAuth } from '@/context/AuthContext';
+import { Logo, ThemeToggle } from '@/components/Brand';
+import { ADMIN_URL } from '@/services/api';
 
 const NAV: { key: PageKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: Home },
@@ -12,56 +14,93 @@ const NAV: { key: PageKey; label: string; icon: React.ComponentType<{ className?
   { key: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
-export function Sidebar({ current, onNavigate }: { current: PageKey; onNavigate: (p: PageKey) => void }) {
-  const { user, exitDemo } = useDemo();
+interface SidebarProps {
+  current: PageKey;
+  onNavigate: (p: PageKey) => void;
+  /** Mobile drawer state; the sidebar is always visible from lg up */
+  open: boolean;
+  onClose: () => void;
+}
+
+export function Sidebar({ current, onNavigate, open, onClose }: SidebarProps) {
+  const { user, logout } = useAuth();
+  const initials = (user?.name || user?.username || '?')
+    .split(' ')
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-navy-100 bg-white">
-      <div className="flex items-center gap-2 px-5 py-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-          <BookOpen className="h-5 w-5" />
+    <>
+      <div
+        onClick={onClose}
+        className={`fixed inset-0 z-40 bg-navy-900/40 backdrop-blur-sm transition-opacity lg:hidden ${open ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      />
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-navy-100 bg-surface transition-transform duration-300 lg:static lg:w-64 lg:translate-x-0 ${
+          open ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between px-5 py-5">
+          <Logo />
+          <button onClick={onClose} aria-label="Close menu" className="rounded-lg p-1.5 text-navy-400 hover:bg-navy-50 lg:hidden">
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <div>
-          <p className="text-sm font-bold text-navy-800">SpeakUz AI</p>
-          <p className="text-[11px] text-navy-500">English for Uzbekistan</p>
-        </div>
-      </div>
 
-      <nav className="mt-2 flex-1 space-y-1 px-3">
-        {NAV.map((item) => {
-          const active = current === item.key;
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.key}
-              onClick={() => onNavigate(item.key)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                active ? 'bg-brand-50 text-brand-700' : 'text-navy-600 hover:bg-navy-50'
-              }`}
+        <nav className="mt-2 flex-1 space-y-1 overflow-y-auto px-3">
+          {NAV.map((item) => {
+            const active = current === item.key;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                onClick={() => onNavigate(item.key)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  active ? 'bg-brand-50 text-brand-700' : 'text-navy-600 hover:bg-navy-50 hover:text-navy-800'
+                }`}
+              >
+                <Icon className={`h-[18px] w-[18px] ${active ? 'text-brand-600' : 'text-navy-400'}`} />
+                {item.label}
+              </button>
+            );
+          })}
+
+          {user?.isStaff && (
+            <a
+              href={ADMIN_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 flex w-full items-center gap-3 rounded-xl border border-dashed border-navy-200 px-3 py-2.5 text-sm font-medium text-navy-600 transition hover:border-brand-300 hover:text-brand-700"
             >
-              <Icon className={`h-4.5 w-4.5 ${active ? 'text-brand-600' : 'text-navy-400'}`} />
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
+              <ShieldCheck className="h-[18px] w-[18px] text-navy-400" />
+              Admin panel
+              <ExternalLink className="ml-auto h-3.5 w-3.5 text-navy-400" />
+            </a>
+          )}
+        </nav>
 
-      <div className="border-t border-navy-100 p-3">
-        <div className="mb-2 flex items-center gap-2 rounded-lg px-3 py-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">
-            {user?.name?.charAt(0) ?? 'D'}
+        <div className="border-t border-navy-100 p-3">
+          <div className="mb-2 flex items-center gap-3 rounded-xl px-2 py-2">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-xs font-bold text-white">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-navy-800">{user?.name}</p>
+              <p className="truncate text-[11px] text-navy-500">{user?.isDemo ? 'Demo account' : user?.email}</p>
+            </div>
+            <ThemeToggle />
           </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-navy-700">{user?.name}</p>
-            <p className="truncate text-[11px] text-navy-500">Demo account</p>
-          </div>
+          <button
+            onClick={() => void logout()}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-navy-500 transition hover:bg-navy-50 hover:text-navy-800"
+          >
+            <LogOut className="h-4 w-4" /> {user?.isDemo ? 'Exit demo' : 'Sign out'}
+          </button>
         </div>
-        <button
-          onClick={exitDemo}
-          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-navy-500 transition hover:bg-navy-50 hover:text-navy-700"
-        >
-          <LogOut className="h-4 w-4" /> Exit demo
-        </button>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }

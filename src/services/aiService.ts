@@ -1,74 +1,54 @@
 import type {
   AICapabilityStatus,
+  CefrLevel,
   ConversationContext,
   PronunciationResult,
   SpeakingFeedback,
   WritingFeedback,
 } from '@/types';
+import { calculateCefrResult } from '@/services/demoData';
+import { BACKEND_BASE_URL, apiRequest } from '@/services/api';
 
-const ENV = (import.meta as unknown as { env: Record<string, string | undefined> }).env ?? {};
+const NOT_CONFIGURED: AICapabilityStatus = { configured: false, provider: null };
 
-// Read backend URL from env or use default
-const BACKEND_BASE_URL: string = ENV.VITE_BACKEND_URL || 'http://localhost:5000';
-
-// Determine if AI is configured
-const VITE_AI_PROVIDER: string = ENV.VITE_AI_PROVIDER || 'none';
-
-export function getAIStatus(): AICapabilityStatus {
-  return {
-    configured: VITE_AI_PROVIDER !== 'none',
-    provider: VITE_AI_PROVIDER === 'none' ? null : VITE_AI_PROVIDER,
-  };
-}
-
-// isDemoMode is true when AI is not configured
-export const isDemoMode: boolean = VITE_AI_PROVIDER === 'none';
-
-// Check if the backend AI is actually available
-export async function checkAIStatus(): Promise<AICapabilityStatus> {
+// Live AI is available only when the backend is reachable and reports a Gemini key.
+// The key itself lives on the backend and is never shipped to the browser.
+async function checkAIStatus(): Promise<AICapabilityStatus> {
   try {
     const res = await fetch(`${BACKEND_BASE_URL}/api/ai/health`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     });
+    if (!res.ok) return NOT_CONFIGURED;
     const data = await res.json();
-
-    // If backend reports Gemini configured, use that
     if (data.status === 'ok' && data.geminiConfigured) {
       return { configured: true, provider: 'gemini' };
     }
-
-    // Otherwise fall back to the Vite env provider check
-    return {
-      configured: VITE_AI_PROVIDER !== 'none',
-      provider: VITE_AI_PROVIDER === 'none' ? null : VITE_AI_PROVIDER,
-    };
+    return NOT_CONFIGURED;
   } catch {
-    // If backend unreachable, fall back to Vite env check
-    return {
-      configured: VITE_AI_PROVIDER !== 'none',
-      provider: VITE_AI_PROVIDER === 'none' ? null : VITE_AI_PROVIDER,
-    };
+    return NOT_CONFIGURED;
   }
 }
 
-// --- LLM Call (backend proxy) ---
-async function callBackendAPI(endpoint: string, body: object): Promise<any> {
-  const res = await fetch(`${BACKEND_BASE_URL}${endpoint}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-    credentials: 'same-origin',
-  });
+// Cached so every page shares a single health check. A negative result is not
+// cached, so starting the backend later is picked up on the next request.
+let statusPromise: Promise<AICapabilityStatus> | null = null;
 
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`AI_REQUEST_FAILED (${res.status}): ${text.slice(0, 200)}`);
+export function getAIStatus(): Promise<AICapabilityStatus> {
+  if (!statusPromise) {
+    statusPromise = checkAIStatus().then((status) => {
+      if (!status.configured) statusPromise = null;
+      return status;
+    });
   }
+  return statusPromise;
+}
 
-  return res.json();
+// --- LLM Call (backend proxy) ---
+// Sent with the user's token when logged in, so the backend saves the result
+// to their history; anonymous and demo users get feedback without saving.
+function callBackendAPI<T>(endpoint: string, body: object): Promise<T> {
+  return apiRequest<T>(endpoint, { method: 'POST', body, timeoutMs: 60000 });
 }
 
 // --- Speaking Tutor ---
@@ -84,8 +64,8 @@ export async function getSpeakingResponse(
   history: { role: 'user' | 'assistant'; content: string }[],
 ): Promise<SpeakingResponse> {
   // If not configured, immediately return demo
-  if (!getAIStatus().configured) {
-    return demoSpeakingResponse(userText, context);
+  if (!(await getAIStatus()).configured) {
+    return demoSpeakingResponse(userText);
   }
 
   try {
@@ -95,17 +75,15 @@ export async function getSpeakingResponse(
       level: context.level,
       history,
     };
-    const result: SpeakingResponse = await callBackendAPI('/api/ai/speaking', body);
-    // Result from backend has isDemo field - preserve it
-    return result;
+    return await callBackendAPI<SpeakingResponse>('/api/v1/speaking/submit/', body);
   } catch (err) {
     console.error('Speaking API error:', err);
     // Fallback to demo response when backend fails
-    return demoSpeakingResponse(userText, context);
+    return demoSpeakingResponse(userText);
   }
 }
 
-function demoSpeakingResponse(userText: string, context: ConversationContext) {
+function demoSpeakingResponse(userText: string): SpeakingResponse {
   const lower = userText.toLowerCase();
   const replies: Record<string, string> = {
     greeting: "Hello! I'm glad you're practicing. Tell me, what did you do yesterday?",
@@ -153,13 +131,12 @@ export interface WritingResponse {
 
 export async function getWritingFeedback(essay: string): Promise<WritingResponse> {
   // If not configured, immediately return demo
-  if (!getAIStatus().configured) {
+  if (!(await getAIStatus()).configured) {
     return demoWritingFeedback(essay);
   }
 
   try {
-    const result: WritingResponse = await callBackendAPI('/api/ai/writing', { essay });
-    return result;
+    return await callBackendAPI<WritingResponse>('/api/v1/evaluations/submit/', { essay });
   } catch (err) {
     console.error('Writing API error:', err);
     return demoWritingFeedback(essay);
@@ -233,84 +210,15 @@ export interface CefrFeedbackResponse {
   isDemo: boolean;
 }
 
+// Scoring is deterministic: the answer key lives in CEFR_QUESTIONS on the client,
+// so there is nothing for the backend/AI to add here.
 export async function getCefrFeedback(answers: (number | null)[]): Promise<CefrFeedbackResponse> {
-  // If not configured, immediately return demo (using client-side calculation)
-  if (!getAIStatus().configured) {
-    const LEVEL_ORDER: CefrLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-    const perLevel: Record<CefrLevel, { correct: number; total: number }> = {
-      A1: { correct: 0, total: 0 },
-      A2: { correct: 0, total: 0 },
-      B1: { correct: 0, total: 0 },
-      B2: { correct: 0, total: 0 },
-      C1: { correct: 0, total: 0 },
-      C2: { correct: 0, total: 0 },
-    };
-
-    let score = 0;
-    answers.forEach((a) => { if (a !== null) score++; });
-
-    const order: CefrLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-    let estimatedLevel: CefrLevel = 'A1';
-    for (const lvl of order) {
-      const stat = perLevel[lvl];
-      if (stat.total > 0 && stat.correct / stat.total >= 0.5) {
-        estimatedLevel = lvl;
-      } else {
-        break;
-      }
-    }
-
-    return {
-      estimatedLevel,
-      score,
-      total: answers.length,
-      perLevel,
-      isDemo: true,
-    };
-  }
-
-  // If configured, try backend
-  try {
-    const result: CefrFeedbackResponse = await callBackendAPI('/api/ai/cefr', { answers });
-    return result;
-  } catch (err) {
-    console.error('CEFR API error:', err);
-    // Fallback to client-side calculation
-    const LEVEL_ORDER: CefrLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-    const perLevel: Record<CefrLevel, { correct: number; total: number }> = {
-      A1: { correct: 0, total: 0 },
-      A2: { correct: 0, total: 0 },
-      B1: { correct: 0, total: 0 },
-      B2: { correct: 0, total: 0 },
-      C1: { correct: 0, total: 0 },
-      C2: { correct: 0, total: 0 },
-    };
-
-    let score = 0;
-    answers.forEach((a) => { if (a !== null) score++; });
-
-    const order: CefrLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-    let estimatedLevel: CefrLevel = 'A1';
-    for (const lvl of order) {
-      const stat = perLevel[lvl];
-      if (stat.total > 0 && stat.correct / stat.total >= 0.5) {
-        estimatedLevel = lvl;
-      } else {
-        break;
-      }
-    }
-
-    return {
-      estimatedLevel,
-      score,
-      total: answers.length,
-      perLevel,
-      isDemo: true,
-    };
-  }
+  return { ...calculateCefrResult(answers), isDemo: false };
 }
 
-// --- Pronunciation Analysis (backward compatibility) ---
+// --- Pronunciation Analysis ---
+// Browser speech recognition only gives us a transcript, so this compares words
+// against the target phrase locally. Phoneme-level scoring would need an audio API.
 export function getPronunciationAnalysis(
   transcript: string,
   targetPhrase: string
@@ -318,48 +226,33 @@ export function getPronunciationAnalysis(
   result: PronunciationResult;
   isDemo: boolean;
 }> {
-  // If not configured, return demo analysis
-  if (isDemoMode) {
-    const targetWords = targetPhrase.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);
-    const spokenWords = transcript.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);
-    const spokenSet = new Set(spokenWords);
+  const targetWords = targetPhrase.toLowerCase().replace(/[^a-z'\s]/g, '').split(/\s+/).filter(Boolean);
+  const spokenWords = transcript.toLowerCase().replace(/[^a-z'\s]/g, '').split(/\s+/).filter(Boolean);
+  const spokenSet = new Set(spokenWords);
 
-    const words = targetWords.map((w) => {
-      if (spokenSet.has(w)) return { word: w, status: 'good' as const };
-      if (spokenWords.some((s) => s.startsWith(w.slice(0, 3)) || w.startsWith(s.slice(0, 3)))) {
-        return { word: w, status: 'review' as const, note: 'Possibly mispronounced — listen and retry.' };
-      }
-      return { word: w, status: 'difficult' as const, note: 'Word missing or unclear. Say it slowly.' };
-    });
+  const words = targetWords.map((w) => {
+    if (spokenSet.has(w)) return { word: w, status: 'good' as const };
+    if (w.length >= 3 && spokenWords.some((s) => s.length >= 3 && (s.startsWith(w.slice(0, 3)) || w.startsWith(s.slice(0, 3))))) {
+      return { word: w, status: 'review' as const, note: 'Possibly mispronounced — listen and retry.' };
+    }
+    return { word: w, status: 'difficult' as const, note: 'Word missing or unclear. Say it slowly.' };
+  });
 
-    const goodCount = words.filter((w) => w.status === 'good').length;
-    const score = Math.round((goodCount / Math.max(1, targetWords.length)) * 100);
+  const goodCount = words.filter((w) => w.status === 'good').length;
+  const score = Math.round((goodCount / Math.max(1, targetWords.length)) * 100);
 
-    const recommendations: string[] = [];
-    if (score < 70) recommendations.push('Slow down and articulate each word.');
-    recommendations.push('Practice difficult words in isolation first.');
-    recommendations.push('Record yourself and compare with a native pronunciation sample.');
+  const recommendations: string[] = [];
+  if (score < 70) recommendations.push('Slow down and articulate each word.');
+  recommendations.push('Practice difficult words in isolation first.');
+  recommendations.push('Record yourself and compare with a native pronunciation sample.');
 
-    return Promise.resolve({
-      result: {
-        transcript,
-        words,
-        overallScore: Math.max(20, score),
-        recommendations,
-      },
-      isDemo: true,
-    });
-  }
-
-  // Configured but no backend call - return demo for now
-  // In a full implementation, this would call /api/ai/pronunciation
   return Promise.resolve({
     result: {
       transcript,
-      words: [],
-      overallScore: 0,
-      recommendations: ['Backend integration pending.'],
+      words,
+      overallScore: Math.max(20, score),
+      recommendations,
     },
-    isDemo: true,
+    isDemo: false,
   });
 }

@@ -3,8 +3,9 @@ import { Mic, MicOff, Send, Sparkles, Volume2, CheckCircle2 } from 'lucide-react
 import type { ChatMessage, ConversationContext, CefrLevel } from '@/types';
 import { PageHeader, Card, DemoBanner, Button, Spinner, Badge } from '@/components/ui';
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
-import { getSpeakingResponse, isDemoMode } from '@/services/aiService';
-import { useDemo } from '@/context/DemoContext';
+import { getSpeakingResponse } from '@/services/aiService';
+import { useAIStatus } from '@/hooks/useAIStatus';
+import { useAuth } from '@/context/AuthContext';
 
 const TOPICS = [
   { id: 'daily', label: 'Daily routine' },
@@ -22,7 +23,8 @@ const GREETING: ChatMessage = {
 };
 
 export function SpeakingPage() {
-  const { user } = useDemo();
+  const { user } = useAuth();
+  const aiStatus = useAIStatus();
   const [topic, setTopic] = useState(TOPICS[0].label);
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [input, setInput] = useState('');
@@ -95,7 +97,7 @@ export function SpeakingPage() {
   return (
     <div>
       <PageHeader title="AI Speaking Tutor" subtitle="Practice English conversation with instant feedback." icon={Sparkles} />
-      {isDemoMode && <DemoBanner />}
+      {aiStatus && !aiStatus.configured && <DemoBanner />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2">
@@ -106,7 +108,7 @@ export function SpeakingPage() {
                 <select
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  className="rounded-lg border border-navy-100 bg-white px-2.5 py-1.5 text-sm text-navy-700 focus:border-brand-500 focus:outline-none"
+                  className="rounded-lg border border-navy-100 bg-surface px-2.5 py-1.5 text-sm text-navy-700 focus:border-brand-500 focus:outline-none"
                 >
                   {TOPICS.map((t) => (
                     <option key={t.id} value={t.label}>{t.label}</option>
@@ -205,7 +207,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
           {message.content}
         </div>
         {message.feedback && (
-          <div className="mt-2 rounded-xl border border-navy-100 bg-white p-3 text-xs">
+          <div className="mt-2 rounded-xl border border-navy-100 bg-surface p-3 text-xs">
             <div className="mb-2 flex items-center justify-between">
               <span className="font-semibold text-navy-700">Feedback on your message</span>
               {message.isDemo && <Badge tone="warning">Demo fallback</Badge>}

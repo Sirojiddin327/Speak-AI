@@ -1,63 +1,36 @@
-"""Vocabulary views - progress tracking."""
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
+"""Vocabulary views - progress tracking (requires a logged-in user)."""
 from rest_framework import status
-from django.utils import timezone
-from django.contrib.auth import get_user_model
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from ai_engine.services import CEFR_LEVELS
 from .models import VocabularyProgress
 from .serializers import VocabularyProgressSerializer
 
-User = get_user_model()
-
 
 @api_view(['GET'])
-@permission_classes([])
 def progress(request, level):
     """Get vocabulary progress for a specific CEFR level."""
-    try:
-        progress_obj, created = VocabularyProgress.objects.get_or_create(
-            user=request.user if request.user.is_authenticated else User.objects.get(username='anonymous'),
-            level=level,
-        )
-        serializer = VocabularyProgressSerializer(progress_obj)
-        return Response(serializer.data)
-    except User.DoesNotExist:
-        return Response(
-            {'error': 'User not authenticated'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    except Exception as e:
-        return Response(
-            {'error': str(e)},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+    if level not in CEFR_LEVELS:
+        return Response({'error': f"level must be one of {', '.join(CEFR_LEVELS)}"}, status=status.HTTP_400_BAD_REQUEST)
+    progress_obj, _ = VocabularyProgress.objects.get_or_create(user=request.user, level=level)
+    return Response(VocabularyProgressSerializer(progress_obj).data)
 
 
 @api_view(['POST'])
-@permission_classes([])
 def update_progress(request):
-    """Update vocabulary progress."""
+    """Update vocabulary progress. words_learned only ever increases."""
     level = request.data.get('level', 'A1')
-    words_learned = request.data.get('words_learned', 0)
-    
+    if level not in CEFR_LEVELS:
+        return Response({'error': f"level must be one of {', '.join(CEFR_LEVELS)}"}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        progress_obj, created = VocabularyProgress.objects.get_or_create(
-            user=request.user if request.user.is_authenticated else User.objects.get(username='anonymous'),
-            level=level,
-        )
-        progress_obj.words_learned = max(progress_obj.words_learned, words_learned)
-        progress_obj.last_practiced = timezone.now()
-        progress_obj.save()
-        
-        serializer = VocabularyProgressSerializer(progress_obj)
-        return Response(serializer.data)
-    except User.DoesNotExist:
-        return Response(
-            {'error': 'User not authenticated'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-    except Exception as e:
-        return Response(
-            {'error': str(e)},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
+        words_learned = int(request.data.get('words_learned', 0))
+    except (TypeError, ValueError):
+        return Response({'error': 'words_learned must be an integer'}, status=status.HTTP_400_BAD_REQUEST)
+    if words_learned < 0:
+        return Response({'error': 'words_learned must not be negative'}, status=status.HTTP_400_BAD_REQUEST)
+
+    progress_obj, _ = VocabularyProgress.objects.get_or_create(user=request.user, level=level)
+    progress_obj.words_learned = max(progress_obj.words_learned, words_learned)
+    progress_obj.save()  # last_practiced is auto_now
+    return Response(VocabularyProgressSerializer(progress_obj).data)

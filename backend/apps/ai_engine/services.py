@@ -1,92 +1,147 @@
 """Gemini AI Service Layer - separated from views for modularity.
 
-This module encapsulates all Google Gemini AI interactions including:
-- Service configuration and validation
-- Speaking tutor responses with feedback parsing
-- Writing evaluation with JSON parsing
-- CEFR practice feedback
-- Input validation and error handling
-- Timeout and retry policies
+Mirrors the Node.js backend (server.js): same prompts, response shapes,
+retry/fallback-model policy and validation, so the React frontend works
+against either backend unchanged.
 """
 
 import json
-import re
+import logging
 import os
 import time
-import logging
-from typing import Optional, Dict, Any, List, Tuple
+from typing import Any, Dict, List, Optional
 
-from google import genai
 from django.conf import settings
+from google import genai
+from google.genai import errors as genai_errors
 
 logger = logging.getLogger(__name__)
 
+CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+MAX_USER_TEXT = 1000
+MAX_ESSAY = 8000
+MAX_HISTORY = 6
+
+# Gemini returns 429/503 when a model is overloaded. Retry once on the primary
+# model, then move to the fallback model, which has separate capacity.
+RETRYABLE_STATUS = {429, 500, 503}
+FALLBACK_MODEL = os.environ.get('GEMINI_FALLBACK_MODEL', 'gemini-3.7-flash')
+
+SPEAKING_FEEDBACK_MARKER = '|||FEEDBACK|||'
+
 # Module-level client singleton
 _client = None
-_max_retries = int(os.environ.get('GEMINI_MAX_RETRIES', '3'))
-_retry_delay = float(os.environ.get('GEMINI_RETRY_DELAY', '1.0'))
 
 
-def get_client() -> Optional[Any]:
+class AIServiceError(Exception):
+    """Raised when Gemini cannot produce a usable response."""
+
+    def __init__(self, message: str, busy: bool = False):
+        super().__init__(message)
+        self.busy = busy
+
+
+def get_client() -> Optional[genai.Client]:
     """Get or create the Gemini client singleton."""
     global _client
     if _client is None and settings.GEMINI_API_KEY:
-        try:
-            _client = genai.Client(api_key=settings.GEMINI_API_KEY)
-            logger.info("Gemini client initialized successfully")
-        except Exception as e:
-            logger.error(f"Failed to initialize Gemini client: {e}")
-            _client = None
+        _client = genai.Client(api_key=settings.GEMINI_API_KEY)
     return _client
 
 
 def is_configured() -> bool:
     """Check if Gemini AI is properly configured."""
-    return bool(settings.GEMINI_API_KEY and get_client())
+    return bool(settings.GEMINI_API_KEY)
 
 
-def set_retries(max_retries: int, delay: float) -> None:
-    """Configure retry policy."""
-    global _max_retries, _retry_delay
-    _max_retries = max_retries
-    _retry_delay = delay
+def _attempts() -> List[tuple]:
+    model = settings.GEMINI_MODEL
+    attempts = [(model, 0), (model, 1.0)]
+    if FALLBACK_MODEL and FALLBACK_MODEL != model:
+        attempts += [(FALLBACK_MODEL, 0), (FALLBACK_MODEL, 2.0)]
+    return attempts
 
 
-def _with_retry(func):
-    """Decorator for retry logic on Gemini API calls."""
-    def wrapper(*args, **kwargs):
-        last_exception = None
-        for attempt in range(_max_retries):
-            try:
-                return func(*args, **kwargs)
-            except Exception as e:
-                last_exception = e
-                logger.warning(
-                    f"Gemini API attempt {attempt + 1}/{_max_retries} failed: {e}"
-                )
-                if attempt < _max_retries - 1:
-                    time.sleep(_retry_delay * (attempt + 1))
-        raise last_exception
-    return wrapper
+def generate_text(system_prompt: str, user_prompt: str, json_mode: bool = False) -> str:
+    """Call Gemini with retry on overload, falling back to a second model."""
+    client = get_client()
+    if client is None:
+        raise AIServiceError('GEMINI_API_KEY is not configured')
+
+    config: Dict[str, Any] = {'system_instruction': system_prompt, 'temperature': 0.7}
+    if json_mode:
+        config['response_mime_type'] = 'application/json'
+
+    attempts = _attempts()
+    for i, (model, delay) in enumerate(attempts):
+        if delay:
+            time.sleep(delay)
+        try:
+            result = client.models.generate_content(model=model, contents=user_prompt, config=config)
+        except genai_errors.APIError as e:
+            retryable = e.code in RETRYABLE_STATUS
+            if retryable and i + 1 < len(attempts):
+                logger.warning('Gemini %s returned %s, retrying with %s', model, e.code, attempts[i + 1][0])
+                continue
+            raise AIServiceError(str(e), busy=retryable) from e
+        if result.text:
+            return result.text
+        raise AIServiceError('No text response from Gemini')
+    raise AIServiceError('Gemini retries exhausted', busy=True)
+
+
+def extract_json(raw: str) -> Optional[Dict[str, Any]]:
+    """Take the outermost {...} span so nested objects and ```json fences work."""
+    start, end = raw.find('{'), raw.rfind('}')
+    if start < 0 or end <= start:
+        return None
+    try:
+        parsed = json.loads(raw[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def to_score(value: Any, fallback: int) -> int:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return round(max(0, min(100, n)))
+
+
+def to_string_list(value: Any) -> List[str]:
+    if not isinstance(value, list):
+        return []
+    return [v for v in value if isinstance(v, str) and v.strip()]
+
+
+def to_section(value: Any) -> Dict[str, Any]:
+    value = value if isinstance(value, dict) else {}
+    notes = to_string_list(value.get('notes'))
+    return {
+        'score': to_score(value.get('score'), 0),
+        'notes': notes or ['Analysis unavailable'],
+    }
+
+
+def _text_or(value: Any, fallback: str) -> str:
+    return value if isinstance(value, str) and value else fallback
 
 
 class GeminiService:
     """Encapsulates all Gemini AI interactions."""
-    
-    def __init__(self):
-        self.client = get_client()
-    
+
     def is_configured(self) -> bool:
-        """Check if the service is configured with an API key."""
         return is_configured()
-    
+
+    # -------------------------------------------------------------------------
+    # SPEAKING TUTOR
+    # -------------------------------------------------------------------------
+
     def _build_speaking_system_prompt(self, topic: str, level: str) -> str:
-        """Build the system prompt for speaking tutor.
-        
-        Preserves exact logic from original Node.js implementation.
-        """
         return f"""You are SpeakUz AI, a friendly English speaking tutor for students in Uzbekistan.
-The learner is at CEFR level {level}. Topic: {topic}.
+The learner is at CEFR level {level}. Topic: {topic[:100]}.
 Rules:
 - Keep replies short (2-4 sentences) and natural.
 - Use accessible vocabulary for the learner's level.
@@ -94,360 +149,87 @@ Rules:
 - After your reply, append a JSON block with feedback on the learner's LAST message.
 Return EXACTLY in this format:
 <conversation reply>
-|||FEEDBACK|||
+{SPEAKING_FEEDBACK_MARKER}
 {{"grammar":"...","vocabulary":"...","fluency":"...","scoreOutOf100":number}}"""
-    
-    def _format_history(self, history: List[Dict]) -> str:
-        """Format conversation history same as original Node.js.
-        
-        Takes history array of {role, content} objects and formats
-        as "role: content\nrole: content\n..."
-        """
-        if not history:
+
+    def _format_history(self, history: Any) -> str:
+        # Only trust well-formed turns; the role labels end up inside the prompt
+        if not isinstance(history, list):
             return ''
-        # Take last 6 exchanges, same as Node.js history.slice(-6)
-        recent = history[-6:] if len(history) > 6 else history
-        lines = []
-        for m in recent:
-            role = m.get('role', 'user')
-            content = m.get('content', '')
-            lines.append(f"{role}: {content}")
-        return '\n'.join(lines)
-    
+        turns = [
+            m for m in history
+            if isinstance(m, dict)
+            and m.get('role') in ('user', 'assistant')
+            and isinstance(m.get('content'), str)
+        ]
+        return '\n'.join(
+            f"{'Learner' if m['role'] == 'user' else 'Tutor'}: {m['content'][:MAX_USER_TEXT]}"
+            for m in turns[-MAX_HISTORY:]
+        )
+
     def _parse_speaking_response(self, raw: str) -> Dict[str, Any]:
-        """Parse Gemini speaking response.
-        
-        EXACT parsing logic from original Node.js server.js:
-        - Split on |||FEEDBACK||| delimiter
-        - Extract reply part before delimiter
-        - Extract feedback JSON after delimiter
-        - JSON parse with fallback defaults
-        """
-        marker = '|||FEEDBACK|||'
-        split_idx = raw.find(marker)
-        
-        reply = raw.strip()
-        feedback_json = '{}'
-        
-        if split_idx >= 0:
-            reply = raw[:split_idx].strip()
-            feedback_json = raw[split_idx + len(marker):].strip()
-        
-        feedback = {
-            'grammar': 'Feedback unavailable.',
-            'vocabulary': 'Feedback unavailable.',
-            'fluency': 'Feedback unavailable.',
-            'scoreOutOf100': 70,
-        }
-        
-        try:
-            parsed = json.loads(feedback_json)
-            feedback = {
-                'grammar': parsed.get('grammar', feedback['grammar']),
-                'vocabulary': parsed.get('vocabulary', feedback['vocabulary']),
-                'fluency': parsed.get('fluency', feedback['fluency']),
-                'scoreOutOf100': parsed.get('scoreOutOf100', feedback['scoreOutOf100']),
-            }
-        except (json.JSONDecodeError, TypeError) as e:
-            logger.warning(f"Failed to parse feedback JSON: {e}")
-            # Keep defaults
-            pass
-        
+        split_idx = raw.find(SPEAKING_FEEDBACK_MARKER)
+        reply = (raw[:split_idx] if split_idx >= 0 else raw).strip()
+        parsed = extract_json(raw[split_idx:]) if split_idx >= 0 else None
+        parsed = parsed or {}
+
         return {
-            'isDemo': False,
             'reply': reply,
-            'feedback': feedback,
+            'feedback': {
+                'grammar': _text_or(parsed.get('grammar'), 'Feedback unavailable.'),
+                'vocabulary': _text_or(parsed.get('vocabulary'), 'Feedback unavailable.'),
+                'fluency': _text_or(parsed.get('fluency'), 'Feedback unavailable.'),
+                'scoreOutOf100': to_score(parsed.get('scoreOutOf100'), 70),
+            },
+            'isDemo': False,
         }
-    
-    def _demo_speaking_feedback(self) -> Dict[str, Any]:
-        """Demo fallback feedback - same as Node.js demoSpeakingResponse."""
-        return {
-            'grammar': 'Feedback unavailable.',
-            'vocabulary': 'Feedback unavailable.',
-            'fluency': 'Feedback unavailable.',
-            'scoreOutOf100': 70,
-        }
-    
+
     def generate_speaking_response(
-        self, user_text: str, topic: str, level: str, history: List[Dict]
+        self, user_text: str, topic: str, level: str, history: Any
     ) -> Dict[str, Any]:
-        """Generate speaking tutor response with AI feedback.
-        
-        Preserves the exact workflow from the original Node.js backend:
-        1. Build system prompt with topic + level rules
-        2. Build user prompt with conversation history
-        3. Call Gemini API
-        4. Parse |||FEEDBACK||| delimiter
-        5. Return {reply, feedback, isDemo} structure
-        """
-        if not self.is_configured():
-            return {
-                'isDemo': True,
-                'reply': '',
-                'feedback': self._demo_speaking_feedback(),
-            }
-        
-        try:
-            # Build prompts
-            system_prompt = self._build_speaking_system_prompt(topic, level)
-            history_text = self._format_history(history)
-            user_prompt = f"Conversation so far:\n{history_text}\n\nLearner: {user_text}"
-            
-            # Call Gemini API with retry
-            @self._with_retry
-            def _call_gemini():
-                client = get_client()
-                if not client:
-                    raise Exception("Gemini client not available")
-                
-                result = client.models.generate_content(
-                    model=settings.GEMINI_MODEL,
-                    contents=user_prompt,
-                    config={
-                        'systemInstruction': {
-                            'role': 'user',
-                            'parts': [{'text': system_prompt}],
-                        },
-                    },
-                )
-                return result.text or ''
-            
-            raw = _call_gemini()
-            
-            # Parse response using exact Node.js logic
-            return self._parse_speaking_response(raw)
-            
-        except Exception as e:
-            logger.error(f"Gemini speaking API error: {e}")
-            # Return demo fallback
-            return {
-                'isDemo': True,
-                'reply': '',
-                'feedback': self._demo_speaking_feedback(),
-            }
-    
+        """Generate a tutor reply plus feedback. Raises AIServiceError on failure."""
+        system_prompt = self._build_speaking_system_prompt(topic, level)
+        history_text = self._format_history(history)
+        user_prompt = f"Conversation so far:\n{history_text}\n\nLearner: {user_text}"
+        raw = generate_text(system_prompt, user_prompt)
+        return self._parse_speaking_response(raw)
+
     # -------------------------------------------------------------------------
     # WRITING EVALUATION
     # -------------------------------------------------------------------------
-    
+
     def _build_writing_system_prompt(self) -> str:
-        """Build the system prompt for writing evaluator."""
         return """You are SpeakUz AI's writing evaluator. Analyze the learner's English essay.
 Return ONLY JSON in this shape:
 {"grammar":{"score":0-100,"notes":[...]},"vocabulary":{"score":0-100,"notes":[...]},"coherence":{"score":0-100,"notes":[...]},"cefrLevel":"A1|A2|B1|B2|C1|C2","suggestions":[...],"overallScore":0-100}"""
-    
+
     def _parse_writing_response(self, raw: str) -> Optional[Dict[str, Any]]:
-        """Parse Gemini writing response - same logic as Node.js server.js.
-        
-        Node.js logic:
-        1. Try JSON.parse(raw.trim()) first
-        2. If fails, try extracting JSON from within response using regex /\{[^\}]+\}/
-        3. If still fails, return error
-        4. Use parsed fields with fallback defaults
-        """
-        # Try parsing as JSON first
-        parsed = None
-        try:
-            parsed = json.loads(raw.strip())
-        except json.JSONDecodeError:
-            # Try extracting JSON from within the response
-            match = re.search(r'\{[^}]+\}', raw)
-            if match:
-                try:
-                    parsed = json.loads(match[0])
-                except json.JSONDecodeError:
-                    parsed = None
-        
-        if not parsed:
+        parsed = extract_json(raw)
+        if parsed is None:
             return None
-        
-        feedback = {
-            'grammar': parsed.get('grammar', {'score': 0, 'notes': ['Analysis unavailable']}),
-            'vocabulary': parsed.get('vocabulary', {'score': 0, 'notes': ['Analysis unavailable']}),
-            'coherence': parsed.get('coherence', {'score': 0, 'notes': ['Analysis unavailable']}),
-            'cefrLevel': parsed.get('cefrLevel', 'A2'),
-            'suggestions': parsed.get('suggestions', []),
-            'overallScore': parsed.get('overallScore', 0),
-        }
-        
+
+        grammar = to_section(parsed.get('grammar'))
+        vocabulary = to_section(parsed.get('vocabulary'))
+        coherence = to_section(parsed.get('coherence'))
+        average = round((grammar['score'] + vocabulary['score'] + coherence['score']) / 3)
+        cefr_level = parsed.get('cefrLevel')
+
         return {
+            'feedback': {
+                'grammar': grammar,
+                'vocabulary': vocabulary,
+                'coherence': coherence,
+                'cefrLevel': cefr_level if cefr_level in CEFR_LEVELS else 'A2',
+                'suggestions': to_string_list(parsed.get('suggestions')),
+                'overallScore': to_score(parsed.get('overallScore'), average),
+            },
             'isDemo': False,
-            'feedback': feedback,
         }
-    
-    def _demo_writing_feedback(self) -> Dict[str, Any]:
-        """Demo fallback writing feedback - same as Node.js demoWritingFeedback."""
-        return {
-            'grammar': {'score': 50, 'notes': ['Grammar is largely correct...']},
-            'vocabulary': {'score': 55, 'notes': ['Good range of vocabulary...']},
-            'coherence': {'score': 60, 'notes': ['Ideas are connected...']},
-            'cefrLevel': 'A2',
-            'suggestions': ['Plan your essay: introduction, body, conclusion.'],
-            'overallScore': 55,
-        }
-    
+
     def generate_writing_feedback(self, essay: str) -> Dict[str, Any]:
-        """Generate writing evaluation feedback."""
-        if not self.is_configured():
-            return {
-                'isDemo': True,
-                'feedback': self._demo_writing_feedback(),
-            }
-        
-        try:
-            system_prompt = self._build_writing_system_prompt()
-            
-            @self._with_retry
-            def _call_gemini():
-                client = get_client()
-                if not client:
-                    raise Exception("Gemini client not available")
-                
-                result = client.models.generate_content(
-                    model=settings.GEMINI_MODEL,
-                    contents=f"Essay:\n{essay}",
-                    config={
-                        'systemInstruction': {
-                            'role': 'user',
-                            'parts': [{'text': system_prompt}],
-                        },
-                    },
-                )
-                return result.text or ''
-            
-            raw = _call_gemini()
-            result = self._parse_writing_response(raw)
-            
-            if result is None:
-                # Fallback to demo if parsing fails
-                return {
-                    'isDemo': True,
-                    'feedback': self._demo_writing_feedback(),
-                }
-            
-            return result
-            
-        except Exception as e:
-            logger.error(f"Gemini writing API error: {e}")
-            return {
-                'isDemo': True,
-                'feedback': self._demo_writing_feedback(),
-            }
-    
-    # -------------------------------------------------------------------------
-    # CEFR PRACTICE FEEDBACK
-    # -------------------------------------------------------------------------
-    
-    def _calculate_cefr_from_answers(self, answers: List[int], questions: Optional[List[Dict]]) -> Dict[str, Any]:
-        """Calculate CEFR level from answers.
-        
-        Original Node.js logic:
-        - Count non-null answers as score
-        - Distribute score proportionally by level order
-        - Estimate level where >= 50% correct
-        
-        If questions database is available, use per-level tracking.
-        Otherwise, use simple proportional estimation.
-        """
-        score = sum(1 for ans in answers if ans is not None)
-        total = len(answers) if answers else 0
-        
-        per_level = {
-            'A1': {'correct': 0, 'total': 0},
-            'A2': {'correct': 0, 'total': 0},
-            'B1': {'correct': 0, 'total': 0},
-            'B2': {'correct': 0, 'total': 0},
-            'C1': {'correct': 0, 'total': 0},
-            'C2': {'correct': 0, 'total': 0},
-        }
-        
-        # If we have the questions database, use it for per-level tracking
-        if questions:
-            from .models import CEFRQuestion  # Avoid circular import
-            for i, ans in enumerate(answers):
-                if i < len(questions):
-                    q = questions[i]
-                    level = q.get('level', 'A1')
-                    per_level[level]['total'] += 1
-                    if ans == q.get('correctIndex'):
-                        per_level[level]['correct'] += 1
-        else:
-            # Simple proportional estimation without questions
-            # Distribute score across levels in order
-            level_order = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
-            remaining_score = score
-            for level in level_order:
-                if remaining_score <= 0:
-                    break
-                # Assign some questions to each level (simulating distribution)
-                level_question_count = 2  # ~2 questions per level from original CEFR_QUESTIONS
-                level_correct = min(max(0, remaining_score // len(level_order)), level_question_count)
-                per_level[level]['total'] = level_question_count
-                per_level[level]['correct'] = level_correct
-                remaining_score -= level_correct
-        
-        # Estimate level: highest level where >= 50% correct
-        level_order = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
-        estimated_level = 'A1'
-        for lvl in level_order:
-            stat = per_level.get(lvl, {'correct': 0, 'total': 0})
-            if stat['total'] > 0 and stat['correct'] / stat['total'] >= 0.5:
-                estimated_level = lvl
-            else:
-                break
-        
-        return {
-            'estimatedLevel': estimated_level,
-            'score': score,
-            'total': total,
-            'perLevel': per_level,
-        }
-    
-    def _demo_cefr_feedback(self, answers: List[int]) -> Dict[str, Any]:
-        """Demo CEFR feedback - same as Node.js getCefrFeedback client-side logic."""
-        score = sum(1 for ans in answers if ans is not None)
-        total = len(answers) if answers else 0
-        
-        per_level = {
-            'A1': {'correct': 0, 'total': 0},
-            'A2': {'correct': 0, 'total': 0},
-            'B1': {'correct': 0, 'total': 0},
-            'B2': {'correct': 0, 'total': 0},
-            'C1': {'correct': 0, 'total': 0},
-            'C2': {'correct': 0, 'total': 0},
-        }
-        
-        level_order = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
-        estimated_level = 'A1'
-        for lvl in level_order:
-            stat = per_level.get(lvl, {'correct': 0, 'total': 0})
-            if stat['total'] > 0 and stat['correct'] / stat['total'] >= 0.5:
-                estimated_level = lvl
-            else:
-                break
-        
-        return {
-            'isDemo': True,
-            'estimatedLevel': estimated_level,
-            'score': score,
-            'total': total,
-            'perLevel': per_level,
-        }
-    
-    def generate_cefr_feedback(self, answers: List[int], questions: Optional[List[Dict]] = None) -> Dict[str, Any]:
-        """Generate CEFR practice feedback."""
-        if not self.is_configured():
-            return self._demo_cefr_feedback(answers)
-        
-        try:
-            result = self._calculate_cefr_from_answers(answers, questions)
-            
-            # Even if AI is configured, we use the client-side calculation
-            # since the original Node.js backend just counts correct/incorrect
-            # without sending questions to the server. This preserves the
-            # exact same behavior.
-            return result
-            
-        except Exception as e:
-            logger.error(f"Gemini CEFR API error: {e}")
-            return self._demo_cefr_feedback(answers)
+        """Evaluate an essay. Raises AIServiceError on failure."""
+        raw = generate_text(self._build_writing_system_prompt(), f"Essay:\n{essay}", json_mode=True)
+        result = self._parse_writing_response(raw)
+        if result is None:
+            raise AIServiceError('Failed to parse AI response')
+        return result

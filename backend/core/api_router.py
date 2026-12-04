@@ -1,7 +1,11 @@
 """Core API Router - central API entry point."""
 from django.urls import path, include
 
+from .views import platform_stats
+
 urlpatterns = [
+    # Public landing-page numbers
+    path('stats/', platform_stats, name='platform_stats'),
     # Authentication (JWT)
     path('auth/', include('accounts.urls')),
     # AI Engine (Gemini)

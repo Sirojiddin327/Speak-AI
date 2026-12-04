@@ -1,14 +1,13 @@
-"""AI Engine URL Patterns."""
-from django.urls import path
+"""AI Engine URL Patterns.
+
+The trailing slash is optional: the React frontend calls /api/ai/health
+without one, and APPEND_SLASH cannot redirect POST requests.
+"""
+from django.urls import re_path
 from . import views
 
 urlpatterns = [
-    # Health check
-    path('health/', views.health_check, name='health'),
-    # Speaking endpoint
-    path('speaking/', views.speaking, name='speaking'),
-    # Writing evaluation endpoint
-    path('writing/', views.writing, name='writing'),
-    # CEFR feedback endpoint
-    path('cefr/', views.cefr, name='cefr'),
+    re_path(r'^health/?$', views.health_check, name='health'),
+    re_path(r'^speaking/?$', views.speaking, name='speaking'),
+    re_path(r'^writing/?$', views.writing, name='writing'),
 ]

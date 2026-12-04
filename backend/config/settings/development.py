@@ -14,7 +14,7 @@ DATABASES = {
 
 # Add Django Debug Toolbar if installed
 try:
-    import debug_tobar  # noqa: F401
+    import debug_toolbar  # noqa: F401
     INSTALLED_APPS += ['debug_toolbar']
     MIDDLEWARE += ['debug_toolbar.middleware.DebugToolbarMiddleware']
     INTERNAL_IPS = ['127.0.0.1', '10.0.2.2']
